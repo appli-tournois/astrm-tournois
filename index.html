@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tournoi en direct</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light;--bg:#E9E8E3;--panel:#FBFAF7;--ink:#22231F;--mute:#6A6B65;--line:#D8D6CE;--green:#8A6B0C;--stripe:#E0B93A;--side:#1F201C;--side-ink:#EDEBE3;--ok:#4E7A3A}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#151613;--panel:#1F201C;--ink:#ECEAE2;--mute:#A3A298;--line:#34352F;--green:#E0B93A;--ok:#8DBB6E}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;padding:12px 12px calc(24px + env(safe-area-inset-bottom,0px))}
+main{max-width:760px;margin:0 auto}
+h1,h3{font-family:"Barlow Condensed",Impact,sans-serif;margin:0}
+.vhd{background:var(--side);color:var(--side-ink);border-bottom:5px solid var(--stripe);border-radius:10px;padding:14px 16px;margin-bottom:12px}
+.vhd h1{font-size:28px;line-height:1.1;margin:4px 0}.vhd small{display:block;opacity:.75;margin-top:4px}
+.vlive{display:inline-block;font-weight:700;font-size:13px;color:#fff;background:#C0392B;border-radius:99px;padding:1px 10px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.chips button{font:inherit;font-weight:600;cursor:pointer;background:transparent;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:8px 12px;min-height:40px}
+.chips button.on{background:var(--stripe);color:#1D1E1A;border-color:var(--stripe)}
+.panel{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--stripe);border-radius:8px;padding:12px 14px;margin-bottom:12px}
+h3{font-size:20px;border-left:5px solid var(--stripe);padding-left:10px;margin:14px 0 8px}h3:first-child{margin-top:2px}
+.vm{display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.vh{font-weight:700}.vh small{display:block;color:var(--mute);font-weight:500}
+.vt{display:flex;flex-direction:column}.vt small{color:var(--mute);font-size:12.5px}.vt span{overflow-wrap:anywhere;font-weight:600}.vt i{font-weight:500;color:var(--mute)}.vt .win{color:var(--green)}
+.vs{font-size:20px;white-space:nowrap}.mute{color:var(--mute)}.tab{grid-column:3;color:var(--mute);font-size:12px;text-align:right}
+.vchamp{font:700 24px "Barlow Condensed",sans-serif;text-align:center;padding:10px;border:2px solid var(--stripe);border-radius:10px;margin-bottom:8px}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:5px 7px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}th{background:var(--side);color:var(--side-ink);font-weight:600}
+.n{text-align:center}.tn{white-space:normal;font-weight:600}tr.q td{background:color-mix(in srgb,var(--ok) 13%,transparent)}.pts{font-weight:700}
+.msg{padding:14px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
+.hint{color:var(--mute);font-size:14px;text-align:center}
+</style>
+</head>
+<body>
+<main id="app"><div class="msg">Chargement du direct…</div></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ordP=p=>p===1?'1er':p+'ème';
+const hm=v=>String(Math.floor(v/60)%24).padStart(2,'0')+'h'+String(Math.round(v%60)).padStart(2,'0');
+const longDate=d=>{const x=new Date((d||'')+'T12:00:00');return isNaN(x)?'':x.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});};
+const isCol=v=>/^#[0-9a-f]{3,8}$/i.test(String(v||'').trim())||/^rgb/.test(String(v||'').trim());
+const Q=new URLSearchParams(location.search),P=Q.get('p')||'',K=Q.get('k')||'',T=(Q.get('t')||'').replace(/[^a-zA-Z0-9-]/g,'');
+const V={tab:'next',d:null,err:'',late:false};
+function msg(t){$('app').innerHTML='<div class="msg">'+t+'</div>';}
+function score(a,b){return a!==''&&a!=null&&b!==''&&b!=null?'<b class="vs">'+esc(a)+' – '+esc(b)+'</b>':'<span class="vs mute">–</span>';}
+function render(){const d=V.d;if(!d){msg(V.err||(V.late?'Le direct ne répond pas pour l’instant. Vérifiez votre connexion Internet.':'Chargement du direct…'));return;}
+ const c=d.col||{},r=document.documentElement.style;if(isCol(c.side))r.setProperty('--side',c.side);if(isCol(c.ink))r.setProperty('--side-ink',c.ink);if(isCol(c.st))r.setProperty('--stripe',c.st);
+ const at=d.at?new Date(d.at):null,atTxt=at?hm(at.getHours()*60+at.getMinutes()):'';
+ const tabs=[['next','Prochains matchs'],['groups',(d.groups||[]).length>1?'Poules':'Classement'],['fin','Finales'],['all','Programme']].filter(x=>x[0]!=='fin'||(d.k||[]).length);
+ const row=(x,fin)=>'<div class="vm"><span class="vh">'+esc(x.h)+'<small>T'+esc(x.f)+'</small></span><span class="vt">'+(fin?'<small>'+esc(x.l)+'</small>':'<small>'+esc(x.g)+' · J'+esc(x.r)+'</small>')+'<span class="'+(fin&&x.w===1?'win':'')+'">'+(fin&&x.ai?'<i>'+esc(x.a)+'</i>':esc(x.a))+'</span><span class="'+(fin&&x.w===2?'win':'')+'">'+(fin&&x.bi?'<i>'+esc(x.b)+'</i>':esc(x.b))+'</span></span>'+score(x.sa,x.sb)+(fin&&x.pa!==''&&x.pb!==''&&x.pa!=null&&x.sa===x.sb?'<small class="tab">t.a.b. '+esc(x.pa)+'–'+esc(x.pb)+'</small>':'')+'</div>';
+ const played=x=>x.sa!==''&&x.sb!==''&&x.sa!=null&&x.sb!=null;
+ const all=(d.m||[]).map(x=>Object.assign({fin:0},x)).concat((d.k||[]).map(x=>Object.assign({fin:1},x))).sort((a,b)=>a.s-b.s||a.f-b.f);
+ let body='';
+ if(V.tab==='next'){const up=all.filter(x=>!played(x)).slice(0,8),last=all.filter(played).slice(-6).reverse();
+  body=(d.pl&&d.pl[1]?'<div class="vchamp">🏆 '+esc(d.pl[1])+'</div>':'')+'<h3>À venir</h3>'+(up.length?up.map(x=>row(x,x.fin)).join(''):'<p class="hint">Tous les matchs sont joués.</p>')+'<h3>Derniers résultats</h3>'+(last.length?last.map(x=>row(x,x.fin)).join(''):'<p class="hint">Aucun résultat pour l’instant.</p>');}
+ else if(V.tab==='groups')body=(d.groups||[]).map(g=>'<h3>'+esc(g.n)+'</h3><div class="scroll"><table><thead><tr><th class="n">#</th><th>Équipe</th><th class="n">J</th><th class="n">G</th><th class="n">N</th><th class="n">P</th><th class="n">Diff</th><th class="n">Pts</th></tr></thead><tbody>'+(g.r||[]).map((x,i)=>'<tr'+(i<(+g.q||0)?' class="q"':'')+'><td class="n">'+(i+1)+'</td><td class="tn">'+esc(x[0])+'</td><td class="n">'+esc(x[1])+'</td><td class="n">'+esc(x[2])+'</td><td class="n">'+esc(x[3])+'</td><td class="n">'+esc(x[4])+'</td><td class="n">'+(x[7]>0?'+':'')+esc(x[7])+'</td><td class="n pts">'+esc(x[8])+'</td></tr>').join('')+'</tbody></table></div>').join('');
+ else if(V.tab==='fin')body=(d.k||[]).map(x=>row(x,1)).join('')+((d.pl||[]).filter(Boolean).length?'<h3>Classement final</h3><table><tbody>'+(d.pl||[]).map((n,i)=>i&&n?'<tr><td class="n">'+ordP(i)+'</td><td class="tn">'+esc(n)+'</td></tr>':'').join('')+'</tbody></table>':'');
+ else body=all.map(x=>row(x,x.fin)).join('');
+ document.title=(d.name||'Tournoi')+' — en direct';
+ $('app').innerHTML='<div class="vhd"><div class="vlive">● En direct</div><h1>'+esc(d.name)+'</h1><div>'+esc([longDate(d.date),d.place,d.org].filter(Boolean).join(' · '))+'</div><small>'+esc(d.fmt)+(d.pause?' · pause '+esc(d.pause):'')+(d.end?' · fin prévue '+esc(d.end):'')+(atTxt?' · mis à jour à '+atTxt:'')+(V.late?' · connexion lente':'')+'</small></div>'+
+  '<div class="chips">'+tabs.map(x=>'<button type="button" data-vt="'+x[0]+'" class="'+(V.tab===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div><div class="panel">'+body+'</div><p class="hint">Consultation seule · les scores sont saisis par l’organisateur.</p>';}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-vt]');if(b){V.tab=b.dataset.vt;render();}});
+if(!P||!K||!T){msg('Scannez le code du tournoi ou ouvrez le lien donné par l’organisateur pour suivre le direct.');}
+else if(!window.firebase||!firebase.firestore){msg('Le direct ne peut pas se charger. Vérifiez votre connexion Internet puis rechargez la page.');}
+else{
+ const timer=setTimeout(()=>{V.late=true;render();},10000);
+ try{const app=firebase.initializeApp({apiKey:K,projectId:P});
+  firebase.firestore().collection('live').doc(T).onSnapshot(sn=>{if(!sn.metadata.fromCache){clearTimeout(timer);V.late=false;}
+   if(sn.exists){try{const raw=sn.data()||{};const d=typeof raw.data==='string'?JSON.parse(raw.data):raw;d.at=raw.at;V.d=d;V.err='';}catch(e){V.err='Les données du direct sont illisibles.';}}
+   else if(!sn.metadata.fromCache){V.d=null;V.err='Ce tournoi n’a pas (encore) ouvert son direct.';}
+   render();},err=>{clearTimeout(timer);V.err='Le direct n’est pas accessible pour le moment.';render();});
+ }catch(e){msg('Lien du direct invalide.');}
+}
+}
+</script>
+</body>
+</html>
