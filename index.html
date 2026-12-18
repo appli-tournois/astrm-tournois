@@ -32,6 +32,16 @@ th,td{padding:5px 7px;text-align:left;border-bottom:1px solid var(--line);white-
 .hint{color:var(--mute);font-size:14px;text-align:center}
 .vteam{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}.vteam label{font-weight:600;margin:0;color:var(--ink)}.vteam select{flex:1 1 200px;font:inherit;font-size:16px;height:42px;padding:0 10px;border:1.5px solid var(--stripe);border-radius:6px;background:var(--panel);color:var(--ink)}
 tr[data-me] td{background:color-mix(in srgb,var(--stripe) 28%,transparent)!important;font-weight:700}
+.gate h2{font:700 24px "Barlow Condensed",sans-serif;margin:4px 0 8px}.gstep{display:inline-block;font-size:13px;font-weight:700;color:#1D1E1A;background:var(--stripe);border-radius:99px;padding:1px 10px}
+.rtxt h2{font:700 24px "Barlow Condensed",sans-serif;margin:8px 0}.rtxt h4{font:700 18px "Barlow Condensed",sans-serif;margin:12px 0 4px;text-decoration:underline;text-decoration-color:var(--stripe);text-underline-offset:3px}.rtxt p{margin:0 0 8px}.rtxt .sig{text-align:right;font-weight:700}
+.gf{margin:10px 0}.gf label{display:block;font-weight:600;font-size:14px;margin-bottom:3px}.gate input:not([type=checkbox]),.gate select{font:inherit;font-size:16px;width:100%;height:42px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:520px){.g2{grid-template-columns:1fr}}
+.ck{display:flex;gap:10px;align-items:flex-start;margin:12px 0;font-weight:600}.ck input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--green)}
+.gh{color:var(--mute);margin:0 0 8px}.gerr{color:#B3382C;border:1px solid #B3382C;border-radius:8px;padding:8px 10px;margin:10px 0;font-weight:600}
+.gbtn{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.gbtn button{font:inherit;font-weight:700;cursor:pointer;border-radius:8px;padding:10px 16px;min-height:46px;flex:1 1 220px}.pri{background:var(--stripe);color:#1D1E1A;border:0}.gho{background:transparent;color:var(--ink);border:1.5px solid var(--mute)}.gbtn button:disabled{opacity:.6}
+.plist{display:grid;gap:8px;margin:12px 0}.prw{display:grid;grid-template-columns:26px 58px 1fr 1fr;gap:6px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:8px}.prw .pi{font-weight:700;color:var(--mute);text-align:center}.prw .pl{grid-column:2/4}.prw .pg{grid-column:4;display:flex;gap:6px;align-items:center;font-size:14px;font-weight:600}.prw .pg input{width:20px;height:20px;accent-color:var(--green)}
+.prw input:not([type=checkbox]){height:38px!important;font-size:15px!important}
+@media(max-width:520px){.prw{grid-template-columns:26px 64px 1fr}.prw [data-gp$="|prenom"],.prw .pl,.prw .pg{grid-column:2/4}}
 </style>
 </head>
 <body>
@@ -47,13 +57,64 @@ const hm=v=>String(Math.floor(v/60)%24).padStart(2,'0')+'h'+String(Math.round(v%
 const longDate=d=>{const x=new Date((d||'')+'T12:00:00');return isNaN(x)?'':x.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});};
 const isCol=v=>/^#[0-9a-f]{3,8}$/i.test(String(v||'').trim())||/^rgb/.test(String(v||'').trim());
 const Q=new URLSearchParams(location.search),P=Q.get('p')||'',K=Q.get('k')||'',T=(Q.get('t')||'').replace(/[^a-zA-Z0-9-]/g,'');
-const V={tab:'next',d:null,err:'',late:false};
+const V={tab:'next',d:null,err:'',late:false,g:null,gerr:'',busy:0};
+/* --- règlement et feuille de match --- */
+let FS=null;
+function gR(){V.forceG=1;render();}
+const GK='direct-gate-'+T;
+function gLoad(){try{const o=JSON.parse(localStorage.getItem(GK)||'{}');return o&&typeof o==='object'?o:{};}catch(e){return {};}}
+function gSave(){try{localStorage.setItem(GK,JSON.stringify(V.g));}catch(e){}}
+function gMd(src){let h='',p=[];const fl=()=>{if(p.length){h+='<p>'+p.join('<br>')+'</p>';p=[];}};
+ String(src||'').split(/\r?\n/).forEach(l=>{const x=l.trim();if(!x||x==='---'){fl();return;}if(x.startsWith('## ')){fl();h+='<h4>'+esc(x.slice(3))+'</h4>';}else if(x.startsWith('# ')){fl();h+='<h2>'+esc(x.slice(2))+'</h2>';}else if(x.startsWith('> ')){fl();h+='<p class="sig">'+esc(x.slice(2))+'</p>';}else p.push(esc(x));});fl();return h;}
+function gDraft(G){const g=V.g;g.draft=g.draft||{};const d=g.draft;d.p=Array.isArray(d.p)?d.p:[];while(d.p.length<G.max)d.p.push({n:'',nom:'',prenom:'',lic:'',g:false});if(d.coach==null)d.coach=g.by||'';return d;}
+function gArm(b,lab){if(b.dataset.armed)return true;b.dataset.armed='1';const o=b.textContent;b.textContent=lab;setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent=o;}},5000);return false;}
+function gateHtml(G){const g=V.g,err=V.gerr?'<div class="gerr">'+esc(V.gerr)+'</div>':'';
+ if(!g.acc)return '<div class="panel gate"><div class="gstep">Étape 1 sur 2 · Règlement</div><div class="rtxt">'+gMd(G.rules)+'</div>'+
+  '<div class="gf"><label for="gby">Nom et prénom du dirigeant(e)</label><input id="gby" data-gg="by" value="'+esc(g.by||'')+'" autocomplete="name"></div>'+
+  '<label class="ck"><input type="checkbox" data-gg="ok"'+(g.ok?' checked':'')+'> J’ai lu le règlement et je l’accepte au nom de mon équipe.</label>'+err+
+  '<div class="gbtn"><button type="button" class="pri" data-ga="acc">Accepter le règlement</button>'+(G.spect?'<button type="button" class="gho" data-ga="spect">Je suis spectateur : voir le direct</button>':'')+'</div></div>';
+ const d=gDraft(G),inp=(i,k,ph,w)=>'<input data-gp="'+i+'|'+k+'" value="'+esc(d.p[i][k]||'')+'" placeholder="'+ph+'" aria-label="'+ph+' (ligne '+(i+1)+')"'+(w||'')+'>';
+ return '<div class="panel gate"><div class="gstep">Étape 2 sur 2 · Feuille de match</div><h2>Feuille de match'+(G.cat?' · '+esc(G.cat):'')+'</h2>'+
+  '<p class="gh">Inscrivez les joueurs(ses) licenciés(es) de votre équipe ('+G.max+' au maximum). <b>Une fois validée, la feuille ne peut plus être modifiée.</b></p>'+
+  '<div class="gf"><label for="gteam">Équipe</label><select id="gteam" data-gd="team"><option value="">Choisir votre équipe…</option>'+(G.teams||[]).map(x=>'<option value="'+esc(x.i)+'"'+(d.team===x.i?' selected':'')+'>'+esc(x.n)+'</option>').join('')+'</select></div>'+
+  '<div class="g2"><div class="gf"><label for="gco">Responsable</label><input id="gco" data-gd="coach" value="'+esc(d.coach||'')+'" autocomplete="name"></div><div class="gf"><label for="gph">Téléphone (facultatif)</label><input id="gph" data-gd="phone" type="tel" value="'+esc(d.phone||'')+'" autocomplete="tel"></div></div>'+
+  '<div class="plist">'+d.p.slice(0,G.max).map((r,i)=>'<div class="prw"><span class="pi">'+(i+1)+'</span>'+inp(i,'n','N°',' inputmode="numeric" maxlength="3" class="pn"')+inp(i,'nom','Nom')+inp(i,'prenom','Prénom')+inp(i,'lic','N° de licence',' inputmode="numeric" class="pl"')+'<label class="pg"><input type="checkbox" data-gp="'+i+'|g"'+(r.g?' checked':'')+'> Gardien(ne)</label></div>').join('')+'</div>'+
+  '<label class="ck"><input type="checkbox" data-gd="cert"'+(d.cert?' checked':'')+'> Je certifie que tous les joueurs(ses) inscrits(es) sont licenciés(es).</label>'+err+
+  '<div class="gbtn"><button type="button" class="pri" data-ga="send"'+(V.busy?' disabled':'')+'>'+(V.busy?'Envoi en cours…':'Valider la feuille de match')+'</button><button type="button" class="gho" data-ga="back">Revoir le règlement</button></div></div>';}
+function gSheetView(G){const f=V.g.sent;if(!f)return '<p class="hint">Aucune feuille envoyée depuis ce téléphone.</p>';const dt=new Date(f.at);
+ return '<h3>'+esc(f.teamName)+'</h3><p class="gh">Feuille validée le '+dt.toLocaleDateString('fr-FR')+' à '+hm(dt.getHours()*60+dt.getMinutes())+' par '+esc(f.coach)+'. Elle ne peut plus être modifiée.</p><div class="scroll"><table><thead><tr><th class="n">N°</th><th>Nom</th><th>Prénom</th><th>Licence</th><th class="n">G</th></tr></thead><tbody>'+
+  f.players.map(r=>'<tr><td class="n">'+esc(r.n)+'</td><td class="tn">'+esc(r.nom)+'</td><td class="tn">'+esc(r.prenom)+'</td><td>'+esc(r.lic)+'</td><td class="n">'+(r.g?'✔':'')+'</td></tr>').join('')+'</tbody></table></div>'+
+  '<p class="hint">Si l’organisateur a déverrouillé votre feuille, vous pouvez la refaire.</p><div class="gbtn"><button type="button" class="gho" data-ga="redo">Refaire la feuille</button></div>';}
+function gSend(G,b){const g=V.g,d=gDraft(G),tm=(G.teams||[]).find(x=>x.i===d.team),rows=d.p.slice(0,G.max).map(r=>({n:String(r.n||'').trim().slice(0,4),nom:String(r.nom||'').trim().slice(0,60),prenom:String(r.prenom||'').trim().slice(0,60),lic:String(r.lic||'').trim().slice(0,20),g:!!r.g})),fill=rows.filter(r=>r.nom||r.prenom||r.lic||r.n);
+ const e=!tm?'Choisissez votre équipe.':!String(d.coach||'').trim()?'Indiquez le nom du responsable.':!fill.length?'Inscrivez au moins un joueur.':fill.some(r=>!r.nom||!r.prenom||!r.lic)?'Chaque joueur inscrit doit avoir un nom, un prénom et un numéro de licence.':!d.cert?'Cochez la case qui certifie que les joueurs sont licenciés.':'';
+ if(e){V.gerr=e;gR();return;}V.gerr='';
+ if(!gArm(b,'Confirmer : la feuille ne pourra plus être modifiée'))return;
+ const pay={team:tm.i,teamName:tm.n,club:tm.c||'',coach:String(d.coach).trim().slice(0,80),phone:String(d.phone||'').trim().slice(0,30),cat:G.cat||'',rulesBy:String(g.by||'').slice(0,80),at:Date.now(),players:fill};
+ if(!FS){V.gerr='Pas de connexion au direct.';gR();return;}
+ V.busy=1;gR();let done=false;const to=setTimeout(()=>{if(!done){V.busy=0;V.gerr='L’envoi prend du temps : vérifiez votre connexion Internet. La feuille sera envoyée dès que possible ; ne la refaites pas.';gR();}},20000);
+ FS.collection('live').doc(T).collection('feuilles').doc(tm.i).set(pay).then(()=>{done=true;clearTimeout(to);V.busy=0;g.sent=pay;V.team=tm.n;try{localStorage.setItem('direct-team-'+T,V.team);}catch(er){}V.tab='next';gSave();gR();window.scrollTo(0,0);})
+  .catch(er=>{done=true;clearTimeout(to);V.busy=0;V.gerr=(er&&er.code)==='permission-denied'?'Envoi refusé : une feuille a déjà été validée pour cette équipe, ou l’organisateur n’a pas ouvert les feuilles de match. Contactez l’organisateur.':'Envoi impossible pour le moment. Vérifiez votre connexion et réessayez.';gR();});}
+function gInput(e){const el=e.target,ds=el.dataset;if(!V.g||!(ds.gg||ds.gd||ds.gp))return;const v=el.type==='checkbox'?el.checked:el.value;
+ if(ds.gg)V.g[ds.gg]=v;else if(ds.gd){V.g.draft=V.g.draft||{};V.g.draft[ds.gd]=v;}else{const [i,k]=ds.gp.split('|');const p=V.g.draft&&V.g.draft.p;if(p&&p[+i])p[+i][k]=v;}gSave();}
+document.addEventListener('input',gInput);document.addEventListener('change',gInput);
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ga]');if(!b||!V.d||!V.d.gate)return;const G=V.d.gate,g=V.g,a=b.dataset.ga;
+ if(a==='acc'){if(!String(g.by||'').trim()){V.gerr='Indiquez votre nom et prénom.';gR();return;}if(!g.ok){V.gerr='Cochez la case pour accepter le règlement.';gR();return;}V.gerr='';g.acc=1;g.accAt=Date.now();gSave();gR();window.scrollTo(0,0);}
+ else if(a==='fill'){g.spect=0;gSave();gR();window.scrollTo(0,0);}
+ else if(a==='spect'){g.spect=1;gSave();gR();}
+ else if(a==='back'){g.acc=0;V.gerr='';gSave();gR();window.scrollTo(0,0);}
+ else if(a==='send')gSend(G,b);
+ else if(a==='redo'){if(!gArm(b,'Confirmer : refaire la feuille'))return;g.draft=Object.assign({},g.sent,{p:(g.sent.players||[]).slice(),cert:false});g.sent=null;g.spect=0;gSave();gR();window.scrollTo(0,0);}});
+
 function msg(t){$('app').innerHTML='<div class="msg">'+t+'</div>';}
 function score(a,b){return a!==''&&a!=null&&b!==''&&b!=null?'<b class="vs">'+esc(a)+' – '+esc(b)+'</b>':'<span class="vs mute">–</span>';}
 function render(){const d=V.d;if(!d){msg(V.err||(V.late?'Le direct ne répond pas pour l’instant. Vérifiez votre connexion Internet.':'Chargement du direct…'));return;}
  const c=d.col||{},r=document.documentElement.style;if(isCol(c.side))r.setProperty('--side',c.side);if(isCol(c.ink))r.setProperty('--side-ink',c.ink);if(isCol(c.st))r.setProperty('--stripe',c.st);
  const at=d.at?new Date(d.at):null,atTxt=at?hm(at.getHours()*60+at.getMinutes()):'';
- const tabs=[['next','Prochains matchs'],['all','Programme'],['groups',(d.groups||[]).length>1?'Poules':'Classement'],['fin','Finales']].filter(x=>x[0]!=='fin'||(d.k||[]).length);
+ const G=d.gate&&d.gate.on?d.gate:null;if(G&&!V.g)V.g=gLoad();
+ const hdr='<div class="vhd"><div class="vlive">● En direct</div><h1>'+esc(d.name)+'</h1><div>'+esc([longDate(d.date),d.place,d.org].filter(Boolean).join(' · '))+'</div><small>'+esc(d.fmt)+(d.pause?' · pause '+esc(d.pause):'')+(d.end?' · fin prévue '+esc(d.end):'')+(atTxt?' · mis à jour à '+atTxt:'')+(V.late?' · connexion lente':'')+'</small></div>';
+ document.title=(d.name||'Tournoi')+' — en direct';
+ if(G&&!V.g.sent&&!(V.g.spect&&G.spect)){if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('.gate')&&!V.forceG)return;V.forceG=0;$('app').innerHTML=hdr+gateHtml(G);return;}
+ const tabs=[['next','Prochains matchs'],['all','Programme'],['groups',(d.groups||[]).length>1?'Poules':'Classement'],['fin','Finales']].filter(x=>x[0]!=='fin'||(d.k||[]).length).concat(G?[['rules','Règlement']].concat(V.g.sent?[['sheet','Ma feuille de match']]:[]):[]);if(!tabs.some(x=>x[0]===V.tab))V.tab='next';
  const row=(x,fin)=>'<div class="vm"><span class="vh">'+esc(x.h)+'<small>T'+esc(x.f)+'</small></span><span class="vt">'+(fin?'<small>'+esc(x.l)+'</small>':'<small>'+esc(x.g)+' · J'+esc(x.r)+'</small>')+'<span class="'+(fin&&x.w===1?'win':'')+'">'+(fin&&x.ai?'<i>'+esc(x.a)+'</i>':esc(x.a))+'</span><span class="'+(fin&&x.w===2?'win':'')+'">'+(fin&&x.bi?'<i>'+esc(x.b)+'</i>':esc(x.b))+'</span></span>'+score(x.sa,x.sb)+(fin&&x.pa!==''&&x.pb!==''&&x.pa!=null&&x.sa===x.sb?'<small class="tab">t.a.b. '+esc(x.pa)+'–'+esc(x.pb)+'</small>':'')+'</div>';
  const played=x=>x.sa!==''&&x.sb!==''&&x.sa!=null&&x.sb!=null;
  const all=(d.m||[]).map(x=>Object.assign({fin:0},x)).concat((d.k||[]).map(x=>Object.assign({fin:1},x))).sort((a,b)=>a.s-b.s||a.f-b.f);
@@ -64,9 +125,10 @@ function render(){const d=V.d;if(!d){msg(V.err||(V.late?'Le direct ne répond pa
   body=(d.pl&&d.pl[1]?'<div class="vchamp">🏆 '+esc(d.pl[1])+'</div>':'')+'<h3>À venir</h3>'+(up.length?up.map(x=>row(x,x.fin)).join(''):'<p class="hint">'+(V.team?'Plus de match à venir pour cette équipe.':'Tous les matchs sont joués.')+'</p>')+'<h3>Derniers résultats</h3>'+(last.length?last.map(x=>row(x,x.fin)).join(''):'<p class="hint">Aucun résultat pour l’instant.</p>');}
  else if(V.tab==='groups')body=(d.groups||[]).map(g=>'<h3>'+esc(g.n)+'</h3><div class="scroll"><table><thead><tr><th class="n">#</th><th>Équipe</th><th class="n">J</th><th class="n">G</th><th class="n">N</th><th class="n">P</th><th class="n">Diff</th><th class="n">Pts</th></tr></thead><tbody>'+(g.r||[]).map((x,i)=>'<tr'+(V.team&&x[0]===V.team?' data-me="1"':'')+(i<(+g.q||0)?' class="q"':'')+'><td class="n">'+(i+1)+'</td><td class="tn">'+esc(x[0])+'</td><td class="n">'+esc(x[1])+'</td><td class="n">'+esc(x[2])+'</td><td class="n">'+esc(x[3])+'</td><td class="n">'+esc(x[4])+'</td><td class="n">'+(x[7]>0?'+':'')+esc(x[7])+'</td><td class="n pts">'+esc(x[8])+'</td></tr>').join('')+'</tbody></table></div>').join('');
  else if(V.tab==='fin')body=((d.k||[]).filter(mine).map(x=>row(x,1)).join('')||(V.team?'<p class="hint">Pas encore de match de phase finale pour cette équipe.</p>':''))+((d.pl||[]).filter(Boolean).length?'<h3>Classement final</h3><table><tbody>'+(d.pl||[]).map((n,i)=>i&&n?'<tr><td class="n">'+ordP(i)+'</td><td class="tn">'+esc(n)+'</td></tr>':'').join('')+'</tbody></table>':'');
+ else if(V.tab==='rules')body='<div class="rtxt">'+gMd(G.rules)+'</div>'+(V.g.acc?'<p class="hint">Règlement accepté par '+esc(V.g.by||'')+'.</p>':'')+(!V.g.sent?'<div class="gbtn"><button type="button" class="pri" data-ga="fill">Je suis dirigeant(e) : remplir la feuille de match</button></div>':'');
+ else if(V.tab==='sheet')body=gSheetView(G);
  else body=allF.map(x=>row(x,x.fin)).join('')||'<p class="hint">Aucun match.</p>';
- document.title=(d.name||'Tournoi')+' — en direct';
- $('app').innerHTML='<div class="vhd"><div class="vlive">● En direct</div><h1>'+esc(d.name)+'</h1><div>'+esc([longDate(d.date),d.place,d.org].filter(Boolean).join(' · '))+'</div><small>'+esc(d.fmt)+(d.pause?' · pause '+esc(d.pause):'')+(d.end?' · fin prévue '+esc(d.end):'')+(atTxt?' · mis à jour à '+atTxt:'')+(V.late?' · connexion lente':'')+'</small></div>'+
+ $('app').innerHTML=hdr+
   tsel+'<div class="chips">'+tabs.map(x=>'<button type="button" data-vt="'+x[0]+'" class="'+(V.tab===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div><div class="panel">'+body+'</div><p class="hint">Consultation seule · les scores sont saisis par l’organisateur.</p>';}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-vt]');if(b){V.tab=b.dataset.vt;render();}});
 document.addEventListener('change',e=>{if(e.target.id==='vteam'){V.team=e.target.value;try{localStorage.setItem('direct-team-'+T,V.team);}catch(er){}render();}});
@@ -76,7 +138,7 @@ else if(!window.firebase||!firebase.firestore){msg('Le direct ne peut pas se cha
 else{
  const timer=setTimeout(()=>{V.late=true;render();},10000);
  try{const app=firebase.initializeApp({apiKey:K,projectId:P});
-  firebase.firestore().collection('live').doc(T).onSnapshot(sn=>{if(!sn.metadata.fromCache){clearTimeout(timer);V.late=false;}
+  FS=firebase.firestore();FS.collection('live').doc(T).onSnapshot(sn=>{if(!sn.metadata.fromCache){clearTimeout(timer);V.late=false;}
    if(sn.exists){try{const raw=sn.data()||{};const d=typeof raw.data==='string'?JSON.parse(raw.data):raw;d.at=raw.at;V.d=d;V.err='';}catch(e){V.err='Les données du direct sont illisibles.';}}
    else if(!sn.metadata.fromCache){V.d=null;V.err='Ce tournoi n’a pas (encore) ouvert son direct.';}
    render();},err=>{clearTimeout(timer);V.err='Le direct n’est pas accessible pour le moment.';render();});
